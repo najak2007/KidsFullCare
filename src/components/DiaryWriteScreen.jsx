@@ -11,7 +11,11 @@
 //                 window.onNativediaryRegisterError({ code, message })
 //                 code "exists" = 그 날짜의 일기가 이미 있음 → 바꿀지 물어보고 overwrite: true 로 다시 요청
 //
-// 날씨는 날짜를 고를 때마다 네이티브를 통해 Cloud Function(diaryWeather)에서 받아 미리 선택해 둡니다.
+// 날짜를 고를 때마다(처음 포함) 그 날짜에 저장된 일기가 있는지 먼저 확인하고, 있으면 화면에 채웁니다.
+//   JS → Native : diaryLoadReq { date }
+//   Native → JS : window.onNativeDiaryLoaded({ date, diary: { weather, content, mood } | 없음, error: true | 없음 })
+//
+// 저장된 일기가 없을 때만 날씨를 Cloud Function(diaryWeather)에서 받아 미리 선택해 둡니다.
 //   JS → Native : diaryWeatherReq { date }
 //   Native → JS : window.onNativeDiaryWeather({ date, weather, reason })
 //                 weather 가 없으면 학생이 직접 고릅니다. reason "no-school" = 등록된 학교(위치) 없음
@@ -27,6 +31,7 @@ import { WEATHER_OPTIONS, MOOD_OPTIONS } from "../utils/diaryOptions";
 
 const MAX_CONTENT_LENGTH = 2000;
 const WEATHER_TIMEOUT_MS = 12000;
+const LOAD_TIMEOUT_MS = 8000;
 
 const WEATHER_MESSAGES = {
   loading: "날씨를 확인하고 있어요...",
@@ -68,10 +73,14 @@ function postToNative(name, body) {
 function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
   const [date, setDate] = useState(() => toYmd(new Date()));
   const [weather, setWeather] = useState(null);
-  const [weatherStatus, setWeatherStatus] = useState("loading"); // WEATHER_MESSAGES 의 key | "manual"
+  const [weatherStatus, setWeatherStatus] = useState("loading"); // WEATHER_MESSAGES 의 key | "manual" | "saved"
   const [weatherCheckedAt, setWeatherCheckedAt] = useState(null); // 기상청 날씨를 응답받은 시각
   const [content, setContent] = useState("");
   const [mood, setMood] = useState(null);
+  const [loadedDiary, setLoadedDiary] = useState(null); // 화면에 불러온 저장된 일기 { weather, content, mood }
+  const [foundDiary, setFoundDiary] = useState(null); // 쓰던 내용이 있어 불러올지 물어보는 중인 일기
+  const [weatherRequestDate, setWeatherRequestDate] = useState(null); // 날씨를 조회할 날짜 (저장된 일기가 없을 때만)
+  const [nextDate, setNextDate] = useState(null); // 고친 내용을 버리고 옮겨갈지 물어보는 중인 날짜
 
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
@@ -79,6 +88,11 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
   const [saveVisible, setSaveVisible] = useState(false); // 본문/기분을 한 번이라도 선택하면 true
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  // 저장하지 않으면 사라지는 내용이 있는지
+  const hasUnsavedChanges = loadedDiary
+    ? content !== loadedDiary.content || mood !== loadedDiary.mood || weather !== loadedDiary.weather
+    : Boolean(content.trim());
 
   useEffect(() => {
     window.onNativediaryRegisterComplete = () => {
@@ -101,12 +115,72 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
     };
   }, [onComplete, screenKey]);
 
+  // 늦게 도착하는 응답에서 "지금 쓰던 내용이 있는지"를 확인하기 위한 ref
+  const hasDraftRef = useRef(false);
+  useEffect(() => {
+    hasDraftRef.current = Boolean(content.trim() || mood);
+  }, [content, mood]);
+
   // 지금 자동 날씨를 기다리는 날짜. 학생이 날씨를 직접 고르면 null 이 되어 늦게 온 응답을 무시합니다.
   const pendingWeatherDateRef = useRef(null);
+  const weatherPickedRef = useRef(false); // 이 날짜의 날씨를 학생이 직접 골랐는지
 
-  // 날짜가 정해질 때마다(처음 포함) 그 날짜의 날씨를 요청합니다.
+  const showSavedDiary = useCallback((saved) => {
+    const diary = {
+      weather: WEATHER_OPTIONS.some((o) => o.key === saved.weather) ? saved.weather : null,
+      content: saved.content ?? "",
+      mood: MOOD_OPTIONS.some((o) => o.key === saved.mood) ? saved.mood : null,
+    };
+    setLoadedDiary(diary);
+    setWeather(diary.weather);
+    setWeatherStatus("saved");
+    setContent(diary.content);
+    setMood(diary.mood);
+    setSaveVisible(false); // 고치기 시작하면 다시 보입니다.
+    setError("");
+  }, []);
+
+  const requestWeather = useCallback((targetDate) => {
+    if (!weatherPickedRef.current) setWeatherRequestDate(targetDate);
+  }, []);
+
+  // 날짜가 정해질 때마다(처음 포함) 저장된 일기를 먼저 확인합니다.
   useEffect(() => {
-    pendingWeatherDateRef.current = date;
+    let done = false;
+
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+
+      if (result.diary) {
+        if (hasDraftRef.current) setFoundDiary(result.diary);
+        else showSavedDiary(result.diary);
+        return;
+      }
+      // 확인에 실패해도 계속 쓸 수 있습니다. 이미 일기가 있다면 저장할 때 "exists" 로 다시 물어봅니다.
+      if (result.error) setError("이 날 쓴 일기가 있는지 확인하지 못했어요.");
+      requestWeather(date);
+    };
+
+    window.onNativeDiaryLoaded = (payload) => {
+      if (payload?.date === date) finish(payload);
+    };
+
+    const sent = postToNative("diaryLoadReq", { date });
+    const timer = setTimeout(() => finish({ error: sent }), sent ? LOAD_TIMEOUT_MS : 0);
+
+    return () => {
+      done = true;
+      clearTimeout(timer);
+      delete window.onNativeDiaryLoaded;
+    };
+  }, [date, showSavedDiary, requestWeather]);
+
+  // 저장된 일기가 없는 날짜의 날씨를 요청합니다.
+  useEffect(() => {
+    if (!weatherRequestDate) return undefined;
+    pendingWeatherDateRef.current = weatherRequestDate;
 
     const finish = (status, nextWeather = null) => {
       pendingWeatherDateRef.current = null;
@@ -124,31 +198,57 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
       }
     };
 
-    const sent = postToNative("diaryWeatherReq", { date });
+    const sent = postToNative("diaryWeatherReq", { date: weatherRequestDate });
     const timer = setTimeout(() => {
-      if (pendingWeatherDateRef.current === date) finish("failed");
+      if (pendingWeatherDateRef.current === weatherRequestDate) finish("failed");
     }, sent ? WEATHER_TIMEOUT_MS : 0);
 
     return () => {
       clearTimeout(timer);
       delete window.onNativeDiaryWeather;
     };
-  }, [date]);
+  }, [weatherRequestDate]);
 
-  const handleDateConfirm = useCallback(({ startDate }) => {
-    setDatePickerOpen(false);
-    if (startDate === date) return;
-    setDate(startDate);
+  const moveToDate = (targetDate) => {
+    // 불러온 일기는 그 날짜의 것이므로 비우고, 새로 쓰던 내용은 날짜만 바꿔서 그대로 가져갑니다.
+    if (loadedDiary) {
+      setLoadedDiary(null);
+      setContent("");
+      setMood(null);
+      setSaveVisible(false);
+    }
+    pendingWeatherDateRef.current = null;
+    weatherPickedRef.current = false;
+    setWeatherRequestDate(null);
     setWeather(null);
     setWeatherStatus("loading");
     setError("");
-  }, [date]);
+    setDate(targetDate);
+  };
+
+  const handleDateConfirm = ({ startDate }) => {
+    setDatePickerOpen(false);
+    if (startDate === date) return;
+    if (loadedDiary && hasUnsavedChanges) {
+      setNextDate(startDate);
+      return;
+    }
+    moveToDate(startDate);
+  };
+
+  // 저장된 일기를 불러오지 않고 쓰던 내용을 계속 씁니다.
+  const keepDraft = () => {
+    setFoundDiary(null);
+    requestWeather(date);
+  };
 
   // 값을 바꾸면 이전 안내/오류 문구는 지웁니다.
   const handleSelectWeather = (key) => {
     pendingWeatherDateRef.current = null;
+    weatherPickedRef.current = true;
     setWeatherStatus("manual");
     setWeather(key);
+    if (loadedDiary) setSaveVisible(true); // 저장된 일기는 날씨만 고쳐도 저장할 수 있게
     setError("");
   };
 
@@ -189,7 +289,7 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
       weather,
       content: trimmed,
       mood,
-      overwrite,
+      overwrite: overwrite || Boolean(loadedDiary), // 불러온 일기를 고치는 중이면 다시 묻지 않습니다.
     });
 
     if (!sent) {
@@ -200,7 +300,7 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
 
   // 쓰던 내용이 있으면 바로 나가지 않고 한 번 확인합니다.
   const handleBackPress = () => {
-    if (content.trim()) {
+    if (hasUnsavedChanges) {
       setLeaveConfirmOpen(true);
       return;
     }
@@ -248,6 +348,9 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
           <span>{formatDiaryDate(date)}</span>
           <CalendarIcon />
         </button>
+        {loadedDiary && (
+          <p className="diary-hint" role="status">저장된 일기를 불러왔어요. 고친 뒤 다시 저장할 수 있어요.</p>
+        )}
 
         <section className="diary-section">
           <h2 className="diary-section-title">
@@ -298,49 +401,74 @@ function DiaryWriteScreen({ onBack, onComplete, screenKey }) {
       />
 
       {overwriteConfirmOpen && (
-        <div className="confirm-overlay" onClick={() => setOverwriteConfirmOpen(false)}>
-          <div className="confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <p className="confirm-title">이 날 쓴 일기가 이미 있어요</p>
-            <p className="confirm-body">지금 쓴 일기로 바꾸면 전에 쓴 일기는 사라져요.</p>
-            <button
-              type="button"
-              className="confirm-danger-btn"
-              onClick={() => {
-                setOverwriteConfirmOpen(false);
-                handleSubmit(true);
-              }}
-            >
-              새 일기로 바꾸기
-            </button>
-            <button
-              type="button"
-              className="confirm-cancel-btn"
-              onClick={() => setOverwriteConfirmOpen(false)}
-            >
-              취소
-            </button>
-          </div>
-        </div>
+        <ConfirmModal
+          title="이 날 쓴 일기가 이미 있어요"
+          body="지금 쓴 일기로 바꾸면 전에 쓴 일기는 사라져요."
+          confirmLabel="새 일기로 바꾸기"
+          cancelLabel="취소"
+          onConfirm={() => {
+            setOverwriteConfirmOpen(false);
+            handleSubmit(true);
+          }}
+          onCancel={() => setOverwriteConfirmOpen(false)}
+        />
+      )}
+
+      {foundDiary && (
+        <ConfirmModal
+          title="이 날 쓴 일기가 있어요"
+          body="저장된 일기를 불러오면 지금 쓰던 내용은 사라져요."
+          confirmLabel="저장된 일기 불러오기"
+          cancelLabel="계속 쓰기"
+          onConfirm={() => {
+            setFoundDiary(null);
+            showSavedDiary(foundDiary);
+          }}
+          onCancel={keepDraft}
+        />
+      )}
+
+      {nextDate && (
+        <ConfirmModal
+          title="고친 내용을 저장하지 않았어요"
+          body="다른 날짜로 옮기면 고친 내용이 사라져요."
+          confirmLabel="저장하지 않고 옮기기"
+          cancelLabel="계속 쓰기"
+          onConfirm={() => {
+            setNextDate(null);
+            moveToDate(nextDate);
+          }}
+          onCancel={() => setNextDate(null)}
+        />
       )}
 
       {leaveConfirmOpen && (
-        <div className="confirm-overlay" onClick={() => setLeaveConfirmOpen(false)}>
-          <div className="confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <p className="confirm-title">일기를 그만 쓸까요?</p>
-            <p className="confirm-body">지금 나가면 쓰던 내용이 사라져요.</p>
-            <button type="button" className="confirm-danger-btn" onClick={() => onBack?.()}>
-              나가기
-            </button>
-            <button
-              type="button"
-              className="confirm-cancel-btn"
-              onClick={() => setLeaveConfirmOpen(false)}
-            >
-              계속 쓰기
-            </button>
-          </div>
-        </div>
+        <ConfirmModal
+          title="일기를 그만 쓸까요?"
+          body="지금 나가면 쓰던 내용이 사라져요."
+          confirmLabel="나가기"
+          cancelLabel="계속 쓰기"
+          onConfirm={() => onBack?.()}
+          onCancel={() => setLeaveConfirmOpen(false)}
+        />
       )}
+    </div>
+  );
+}
+
+function ConfirmModal({ title, body, confirmLabel, cancelLabel, onConfirm, onCancel }) {
+  return (
+    <div className="confirm-overlay" onClick={onCancel}>
+      <div className="confirm-modal" onClick={(e) => e.stopPropagation()}>
+        <p className="confirm-title">{title}</p>
+        <p className="confirm-body">{body}</p>
+        <button type="button" className="confirm-danger-btn" onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+        <button type="button" className="confirm-cancel-btn" onClick={onCancel}>
+          {cancelLabel}
+        </button>
+      </div>
     </div>
   );
 }
