@@ -7,7 +7,9 @@ const pad = (n) => String(n).padStart(2, "0");
 export const toYmd = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 const ymdToDate = (ymd) => new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8));
 
-function DateRangePickerModal({ open, initialStart = "", initialEnd = "", onClose, onConfirm }) {
+// single  : true 면 기간이 아니라 하루만 선택합니다. (onConfirm 의 startDate 와 endDate 가 같은 값)
+// maxDate : "yyyyMMdd". 이 날짜보다 뒤는 선택할 수 없습니다. (비우면 제한 없음)
+function DateRangePickerModal({ open, initialStart = "", initialEnd = "", single = false, maxDate = "", onClose, onConfirm }) {
   const [start, setStart] = useState(initialStart);
   const [end, setEnd] = useState(initialEnd);
   const [viewDate, setViewDate] = useState(() => new Date());
@@ -34,6 +36,10 @@ function DateRangePickerModal({ open, initialStart = "", initialEnd = "", onClos
   const moveMonth = (diff) => setViewDate(new Date(year, month + diff, 1));
 
   const handleDayClick = (ymd) => {
+    if (single) {
+      setStart(ymd);
+      return;
+    }
     if (!start || (start && end)) {
       // 새로 시작
       setStart(ymd);
@@ -86,17 +92,19 @@ function DateRangePickerModal({ open, initialStart = "", initialEnd = "", onClos
               start && end && start !== end && isEnd && "range-right",
             ].filter(Boolean).join(" ");
             return (
-              <button key={ymd} type="button" className={cls} onClick={() => handleDayClick(ymd)}>
+              <button key={ymd} type="button" className={cls} disabled={Boolean(maxDate) && ymd > maxDate} onClick={() => handleDayClick(ymd)}>
                 {Number(ymd.slice(6, 8))}
               </button>
             );
           })}
         </div>
 
-        <div className="drp-summary">
-          <div><span>시작</span><strong>{start || "-"}</strong></div>
-          <div><span>종료</span><strong>{end || (start ? start : "-")}</strong></div>
-        </div>
+        {!single && (
+          <div className="drp-summary">
+            <div><span>시작</span><strong>{start || "-"}</strong></div>
+            <div><span>종료</span><strong>{end || (start ? start : "-")}</strong></div>
+          </div>
+        )}
 
         <div className="drp-actions">
           <button type="button" className="drp-btn cancel" onClick={onClose}>취소</button>

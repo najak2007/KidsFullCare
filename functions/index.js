@@ -72,3 +72,6 @@ exports.schoolEvents = require("./schoolEvents.js").schoolEvents;
 exports.notifyParentsStudentInfo = require("./notifyParentsStudentInfo").notifyParentsStudentInfo;
 exports.getMapKitToken = require("./mapkitToken").getMapKitToken;
 exports.mealServiceDietInfo = require("./mealServiceDietInfo").mealServiceDietInfo;
+exports.diaryWeather = require("./diaryWeather").diaryWeather;
+exports.cleanupDiaries = require("./cleanupDiaries").cleanupDiaries;
+exports.syncFamilyUids = require("./syncFamilyUids").syncFamilyUids;

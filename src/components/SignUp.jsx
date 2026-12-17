@@ -22,6 +22,7 @@ import AddLinkButton from "./AddLinkButton";
 
 import SchoolRegisterScreen from "./SchoolRegisterScreen";
 import AcademyRegisterScreen from "./AcademyRegisterScreen";
+import DiaryWriteScreen from "./DiaryWriteScreen";
 
 /* ------------------------------------------------------------
  * 네이티브 브릿지
@@ -581,6 +582,14 @@ function SignUp() {
           onBack={goBack}
           userUid={userUid}
           role={role}
+          onComplete={registerComplete}
+          screenKey={currentScreen.name}
+        />
+      )}
+
+      { currentScreen.name === "diary" && (
+        <DiaryWriteScreen
+          onBack={goBack}
           onComplete={registerComplete}
           screenKey={currentScreen.name}
         />

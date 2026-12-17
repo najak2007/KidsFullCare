@@ -5,7 +5,8 @@
 // 학생 단위로 묶어서 StudentMenuGrid 와 같은 모양의 아이콘 그리드로 보여줍니다.
 //
 //   linkedStudents: [
-//     { name, uid, register, studentInfo: { school: [ {...} ], academy: [ {...} ], ... } }
+//     { name, uid, register, studentInfo: { school: [ {...} ], academy: [ {...} ], ... },
+//       moods: [ { date: "yyyyMMdd", mood } ] }   // 최근 기분 (최신순). 일기 내용은 내려오지 않습니다.
 //   ]
 //
 //   - school  : 배열 중 "가장 마지막" 항목 하나만 메뉴로 표시
@@ -14,6 +15,7 @@
 import { useState, useMemo, useCallback } from "react";
 import "../css/StudentMenuGrid.css";
 import "../css/ParentMenuGrid.css";
+import { MOOD_OPTIONS } from "../utils/diaryOptions";
 
 const MENU_STYLES = {
   school: { icon: "🏫", color: "#4C8DFF", typeLabel: "학교" },
@@ -120,6 +122,33 @@ function ParentMenuItem({ menu, onClick }) {
   );
 }
 
+// 학생이 일기에 남긴 최근 기분 (왼쪽이 가장 최근)
+function RecentMoods({ studentName, moods }) {
+  const items = (Array.isArray(moods) ? moods : [])
+    .map(({ date, mood }) => ({ date, option: MOOD_OPTIONS.find((o) => o.key === mood) }))
+    .filter(({ date, option }) => option && /^\d{8}$/.test(date));
+  if (items.length === 0) return null;
+
+  return (
+    <div className="parent-mood">
+      <h2 className="parent-menu-section-title">
+        {studentName ? `${studentName}의 최근 기분` : "최근 기분"}
+      </h2>
+      <ul className="parent-mood-list">
+        {items.map(({ date, option }) => (
+          <li key={date} className="parent-mood-item">
+            <span className="parent-mood-date">
+              {Number(date.slice(4, 6))}/{Number(date.slice(6, 8))}
+            </span>
+            <span className="parent-mood-icon" aria-hidden="true">{option.icon}</span>
+            <span className="parent-mood-label">{option.label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ParentMenuDetailSheet({ detail, onClose }) {
   if (!detail) return null;
   const { menu, student } = detail;
@@ -161,7 +190,7 @@ function ParentMenuDetailSheet({ detail, onClose }) {
 
 /**
  * @param {Object}   props
- * @param {Array}    props.linkedStudents  - [{ name, uid, register, studentInfo }]
+ * @param {Array}    props.linkedStudents  - [{ name, uid, register, studentInfo, moods }]
  * @param {Function} props.onSelectSchool  - 학교 메뉴 선택 시 호출: (schoolEntry, student)
  */
 function ParentMenuGrid({ linkedStudents = [], onSelectSchool }) {
@@ -192,6 +221,8 @@ function ParentMenuGrid({ linkedStudents = [], onSelectSchool }) {
     <div className="parent-menu-sections">
       {sections.map(({ student, menus }) => (
         <section key={student.uid} className="parent-menu-section">
+          <RecentMoods studentName={student.name} moods={student.moods} />
+
           <h2 className="parent-menu-section-title">
             {student.name ? `${student.name}의 학교 · 학원` : "학교 · 학원"}
           </h2>

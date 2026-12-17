@@ -108,8 +108,11 @@ function StudentLinkScreen({ onComplete, onBack, loading, directShow }) {
     setAuthCompleteName(null);
     if (linkResult === "추가" || linkResult === "중복") {
       onComplete(addUserInfo);
+    } else if (directShow) {
+      // 실패: 메인 화면으로 돌아가야 QR 버튼을 다시 눌러 재시도할 수 있습니다.
+      onBack();
     }
-  }, [onComplete, addUserInfo]);
+  }, [onComplete, addUserInfo, directShow, onBack]);
 
   const handleCancel = useCallback(() => {
     if (directShow) {
@@ -178,13 +181,17 @@ function StudentLinkScreen({ onComplete, onBack, loading, directShow }) {
           onClick={() => handleLinkCodeResult(linkCodeResult)}
         >
           <div className="code-modal" onClick={(e) => e.stopPropagation()}>
-            { linkCodeResult === "중복" ? 
+            { linkCodeResult === "에러" ?
+            <div className="code-modal-overlap-icon">!</div> :
+            linkCodeResult === "중복" ? 
             <div className="code-modal-overlap-icon">✓</div>  : 
             <div className="code-modal-success-icon">✔</div> }
             <p className="code-modal-label">
               {linkCodeResult
                 ? linkCodeResult === "중복"
                   ? "인증 상태입니다."
+                  : linkCodeResult === "에러"
+                  ? "연결하지 못했습니다. 다시 시도해 주세요."
                   : "인증이 완료되었습니다."
                 : ""}
             </p>
@@ -192,10 +199,10 @@ function StudentLinkScreen({ onComplete, onBack, loading, directShow }) {
               {authCompleteName ? `${authCompleteName}님` : "학부모님"}
             </p>
             <p className="code-modal-qr-fallback">
-              {linkCodeResult === "중복" ? "과 이미 인증 상태입니다." : "과 연결되었습니다"}
+              {linkCodeResult === "중복" ? "과 이미 인증 상태입니다." : linkCodeResult === "에러" ? "과 연결되지 않았습니다." : "과 연결되었습니다"}
             </p>
 
-            { linkCodeResult === "중복" ? (
+            { linkCodeResult === "중복" || linkCodeResult === "에러" ? (
             <button
               type="button"
               className="code-modal-dismiss-btn code-modal-overlap-btn"

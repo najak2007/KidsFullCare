@@ -26,6 +26,13 @@ const DEFAULT_STUDENT_MENUS = [
     register: false,
   },
   {
+    key: "diary",
+    label: "일기 작성",
+    icon: "📔",
+    color: "#34C77B",
+    register: false,
+  },
+  {
     key: "timetable",
     label: "시간표",
     icon: "🗓️",

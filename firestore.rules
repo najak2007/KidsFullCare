@@ -79,6 +79,38 @@ service cloud.firestore {
 
         allow delete: if request.auth != null && request.auth.uid == userId;
       }
+
+      // ───────── users/{userId}/diaries ─────────
+      // 일기 원문: 작성한 본인만. 연결된 부모도 읽을 수 없음 (문서 ID = 날짜 yyyyMMdd)
+      match /diaries/{date} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && date.matches("^[0-9]{8}$")
+                              && request.resource.data.date == date
+                              && request.resource.data.keys().hasOnly(
+                                   ["date", "weather", "content", "mood", "createdAt", "updatedAt"])
+                              && request.resource.data.content is string
+                              && request.resource.data.content.size() <= 2000;
+      }
+
+      // ───────── users/{userId}/moods ─────────
+      // 부모에게 공개되는 기분. 일기 내용이 섞여 들어가지 않도록 필드를 제한함
+      match /moods/{date} {
+        allow read: if request.auth != null &&
+                      (request.auth.uid == userId || isLinkedParent(userId));
+
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && date.matches("^[0-9]{8}$")
+                              && request.resource.data.date == date
+                              && request.resource.data.keys().hasOnly(["date", "mood", "updatedAt"])
+                              && request.resource.data.mood in
+                                   ["happy", "excited", "calm", "soso", "sad", "angry", "worried", "tired"];
+
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
     }
 
     // ───────── linkCodes ─────────

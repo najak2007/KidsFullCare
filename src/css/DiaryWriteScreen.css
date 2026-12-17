@@ -1,0 +1,213 @@
+/* src/css/DiaryWriteScreen.css
+ * 상단 바/본문 영역은 SchoolRegisterScreen.css 를 재사용하고,
+ * 여기에는 일기 화면에만 있는 스타일을 둡니다.
+ */
+
+.diary-content {
+  --diary-surface: #ffffff;
+  --diary-border: #e0e0e2;
+  --diary-text: #1c1c1e;
+  --diary-sub: #6b6b70;
+  --diary-line: #e8edf5;
+  --diary-selected: #e8f0ff;
+  text-align: left;
+}
+
+/* 내용이 화면보다 길어지면 눌리지 않고 스크롤되도록 */
+.diary-content > * {
+  flex-shrink: 0;
+}
+
+/* ---------- 상단 저장 버튼 ---------- */
+/* 폭을 뒤로가기 버튼(44px)과 같게 해서 타이틀이 가운데를 유지합니다. */
+.diary-save-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-right: 8px;
+  margin-left: -8px;
+  padding: 0;
+  border: none;
+  background: none;
+  /* 타이틀(.school-register-title)과 같은 글꼴/색상 */
+  color: #1c1c1e;
+  font: 600 17px/145% var(--heading);
+  letter-spacing: -1.68px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.diary-error {
+  flex-shrink: 0;
+  margin: 4px 20px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffe9e7;
+  color: #c4261d;
+  font-size: 14px;
+  text-align: left;
+}
+
+/* ---------- 날짜 ---------- */
+.diary-date-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  border: 1px solid var(--diary-border);
+  border-radius: 12px;
+  background: var(--diary-surface);
+  color: var(--diary-text);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.diary-date-btn svg {
+  color: #4c8dff;
+}
+
+/* ---------- 구역 ---------- */
+.diary-section {
+  display: flex;
+  flex-direction: column;
+  margin-top: 22px;
+}
+
+.diary-section-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--diary-text);
+}
+
+.diary-section-note {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--diary-sub);
+}
+
+/* ---------- 날씨 / 기분 선택 ---------- */
+.diary-option-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.diary-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 2px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--diary-surface);
+  color: var(--diary-sub);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.diary-option.selected {
+  border-color: #4c8dff;
+  background: var(--diary-selected);
+  color: var(--diary-text);
+}
+
+.diary-option-icon {
+  font-size: 30px;
+  line-height: 1.25;
+}
+
+.diary-option-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.diary-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--diary-sub);
+  word-break: keep-all;
+}
+
+/* ---------- 본문 (공책 줄) ---------- */
+.diary-textarea {
+  width: 100%;
+  height: 264px; /* 32px 줄 8개 + 위아래 여백 */
+  padding: 4px 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--diary-border);
+  border-radius: 12px;
+  background-color: var(--diary-surface);
+  background-image: linear-gradient(transparent 31px, var(--diary-line) 31px);
+  background-size: 100% 32px;
+  background-position: 0 4px;
+  background-attachment: local; /* 글을 스크롤하면 줄도 같이 움직임 */
+  color: var(--diary-text);
+  font-family: inherit;
+  font-size: 16px; /* 16px 미만이면 iOS에서 포커스 시 화면이 확대됩니다 */
+  line-height: 32px;
+  resize: none;
+}
+
+.diary-textarea::placeholder {
+  color: #8e8e93;
+}
+
+.diary-textarea:focus {
+  outline: none;
+  border-color: #4c8dff;
+}
+
+.diary-count {
+  margin-top: 6px;
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--diary-sub);
+}
+
+/* ---------- 키보드 포커스 ---------- */
+.diary-save-btn:focus-visible,
+.diary-date-btn:focus-visible,
+.diary-option:focus-visible {
+  outline: 2px solid #4c8dff;
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------
+ * 다크모드
+ * ------------------------------------------------------------ */
+@media (prefers-color-scheme: dark) {
+  .diary-save-btn {
+    color: #ffffff;
+  }
+
+  .diary-error {
+    background: #3d1a18;
+    color: #ff9b94;
+  }
+
+  .diary-content {
+    --diary-surface: #1c1c1e;
+    --diary-border: #3a3a3c;
+    --diary-text: #ffffff;
+    --diary-sub: #aeaeb2;
+    --diary-line: #2c2c2e;
+    --diary-selected: #1d3157;
+  }
+}
